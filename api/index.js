@@ -78126,8 +78126,11 @@ var attempts = /* @__PURE__ */ new Map();
 function secretKey() {
   return ENV.cookieSecret || "development-only-change-me";
 }
-function verifyAdminPassword(password) {
-  const stored = process.env.ADMIN_PASSWORD_HASH ?? "";
+function hashAdminPassword(password, salt = (0, import_node_crypto.randomBytes)(16).toString("hex")) {
+  const derived = (0, import_node_crypto.scryptSync)(password, salt, 64, { N: 16384, r: 8, p: 1 }).toString("hex");
+  return `scrypt$${salt}$${derived}`;
+}
+function verifyHash(password, stored) {
   const [algorithm, salt, expected] = stored.split("$");
   if (algorithm !== "scrypt" || !salt || !expected || expected.length !== 128) return false;
   try {
@@ -78137,19 +78140,34 @@ function verifyAdminPassword(password) {
     return false;
   }
 }
+async function getAdminPasswordHash() {
+  const db = await getDb();
+  if (db) {
+    try {
+      await db.execute(sql`CREATE TABLE IF NOT EXISTS admin_credentials (id INT PRIMARY KEY, password_hash TEXT NOT NULL, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)`);
+      const [rows] = await db.execute(sql`SELECT password_hash FROM admin_credentials WHERE id = 1 LIMIT 1`);
+      if (rows?.[0]?.password_hash) return String(rows[0].password_hash);
+    } catch (error46) {
+      console.warn("[AdminAuth] Persistent password lookup failed:", error46);
+    }
+  }
+  return process.env.ADMIN_PASSWORD_HASH ?? "";
+}
+async function verifyAdminPassword(password) {
+  return verifyHash(password, await getAdminPasswordHash());
+}
+async function setAdminPasswordHash(hash2) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.execute(sql`CREATE TABLE IF NOT EXISTS admin_credentials (id INT PRIMARY KEY, password_hash TEXT NOT NULL, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)`);
+  await db.execute(sql`INSERT INTO admin_credentials (id, password_hash) VALUES (1, ${hash2}) ON DUPLICATE KEY UPDATE password_hash = ${hash2}`);
+}
 function signature(payload) {
   return (0, import_node_crypto.createHmac)("sha256", secretKey()).update(payload).digest("base64url");
 }
 function createAdminSession(res, req) {
   const payload = `admin.${Date.now() + SESSION_TTL_MS}`;
-  const token = `${payload}.${signature(payload)}`;
-  res.cookie(LOCAL_ADMIN_COOKIE, token, {
-    httpOnly: true,
-    secure: req.secure || req.headers["x-forwarded-proto"] === "https",
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_TTL_MS
-  });
+  res.cookie(LOCAL_ADMIN_COOKIE, `${payload}.${signature(payload)}`, { httpOnly: true, secure: req.secure || req.headers["x-forwarded-proto"] === "https", sameSite: "lax", path: "/", maxAge: SESSION_TTL_MS });
 }
 function clearAdminSession(res) {
   res.clearCookie(LOCAL_ADMIN_COOKIE, { httpOnly: true, sameSite: "lax", path: "/" });
@@ -78170,17 +78188,7 @@ function isValidAdminSession(req) {
 }
 function getLocalAdminUser() {
   const now = /* @__PURE__ */ new Date();
-  return {
-    id: 0,
-    openId: "local-admin",
-    name: "Lionel Adoukonou",
-    email: "admin@local.portfolio",
-    loginMethod: "password",
-    role: "admin",
-    createdAt: now,
-    updatedAt: now,
-    lastSignedIn: now
-  };
+  return { id: 0, openId: "local-admin", name: "Lionel Adoukonou", email: "admin@local.portfolio", loginMethod: "password", role: "admin", createdAt: now, updatedAt: now, lastSignedIn: now };
 }
 function isRateLimited(key) {
   const now = Date.now();
@@ -83549,19 +83557,37 @@ function registerStorageProxy(app2) {
 var app = (0, import_express.default)();
 app.use(import_express.default.json({ limit: "50mb" }));
 app.use(import_express.default.urlencoded({ limit: "50mb", extended: true }));
-app.post("/api/admin/login", (req, res) => {
+app.post("/api/admin/login", async (req, res) => {
   const key = String(req.ip ?? "unknown");
   if (isRateLimited(key)) {
     res.status(429).json({ error: "Trop de tentatives. R\xE9essayez dans quelques minutes." });
     return;
   }
   const password = typeof req.body?.password === "string" ? req.body.password : "";
-  if (!password || !verifyAdminPassword(password)) {
+  if (!password || !await verifyAdminPassword(password)) {
     recordFailedAttempt(key);
     res.status(401).json({ error: "Mot de passe incorrect." });
     return;
   }
   createAdminSession(res, req);
+  res.json({ success: true });
+});
+app.post("/api/admin/password", async (req, res) => {
+  if (!isValidAdminSession(req)) {
+    res.status(401).json({ error: "Session administrateur requise." });
+    return;
+  }
+  const currentPassword = typeof req.body?.currentPassword === "string" ? req.body.currentPassword : "";
+  const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
+  if (newPassword.length < 14) {
+    res.status(400).json({ error: "Le nouveau mot de passe doit contenir au moins 14 caract\xE8res." });
+    return;
+  }
+  if (!await verifyAdminPassword(currentPassword)) {
+    res.status(401).json({ error: "Mot de passe actuel incorrect." });
+    return;
+  }
+  await setAdminPasswordHash(hashAdminPassword(newPassword));
   res.json({ success: true });
 });
 app.post("/api/admin/logout", (_req, res) => {

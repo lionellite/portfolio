@@ -26,6 +26,7 @@ import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
 import { Button } from "./ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
 
 const menuItems = [
   { icon: LayoutDashboard, label: "Vue d’ensemble", path: "/admin" },
@@ -152,6 +153,7 @@ function DashboardLayoutContent({
   const { state, toggleSidebar } = useSidebar();
   const isCollapsed = state === "collapsed";
   const [isResizing, setIsResizing] = useState(false);
+  const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
   const sidebarRef = useRef<HTMLDivElement>(null);
   const activeMenuItem = menuItems.find(item => item.path === location);
   const isMobile = useIsMobile();
@@ -268,6 +270,10 @@ function DashboardLayoutContent({
                   <ExternalLink className="mr-2 h-4 w-4" />
                   <span>Voir le portfolio</span>
                 </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setPasswordDialogOpen(true)} className="cursor-pointer">
+                  <span className="mr-2">•••</span>
+                  <span>Changer le mot de passe</span>
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={logout}
                   className="cursor-pointer text-destructive focus:text-destructive"
@@ -304,6 +310,31 @@ function DashboardLayoutContent({
         )}
         <main className="flex-1 p-4 admin-main">{children}</main>
       </SidebarInset>
+      <ChangePasswordDialog open={passwordDialogOpen} onOpenChange={setPasswordDialogOpen} />
     </>
   );
+}
+
+function ChangePasswordDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [status, setStatus] = useState("");
+  const [pending, setPending] = useState(false);
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault(); setStatus("");
+    if (newPassword.length < 14) return setStatus("Le nouveau mot de passe doit contenir au moins 14 caractères.");
+    if (newPassword !== confirmation) return setStatus("Les deux nouveaux mots de passe ne correspondent pas.");
+    setPending(true);
+    try {
+      const response = await fetch("/api/admin/password", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ currentPassword, newPassword }) });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error || "Impossible de changer le mot de passe.");
+      setCurrentPassword(""); setNewPassword(""); setConfirmation(""); setStatus("Mot de passe mis à jour.");
+    } catch (error) { setStatus(error instanceof Error ? error.message : "Erreur inattendue."); }
+    finally { setPending(false); }
+  };
+
+  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="admin-password-dialog"><DialogHeader><DialogTitle>Changer le mot de passe</DialogTitle><DialogDescription>Minimum 14 caractères. Le nouveau hash est enregistré côté serveur.</DialogDescription></DialogHeader><form className="admin-password-form" onSubmit={submit}><label>Mot de passe actuel<input type="password" autoComplete="current-password" value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} required /></label><label>Nouveau mot de passe<input type="password" autoComplete="new-password" minLength={14} value={newPassword} onChange={event => setNewPassword(event.target.value)} required /></label><label>Confirmer le nouveau mot de passe<input type="password" autoComplete="new-password" minLength={14} value={confirmation} onChange={event => setConfirmation(event.target.value)} required /></label>{status ? <p className="admin-password-status" role="status">{status}</p> : null}<Button type="submit" disabled={pending}>{pending ? "Mise à jour…" : "Enregistrer le nouveau mot de passe"}</Button></form></DialogContent></Dialog>;
 }
