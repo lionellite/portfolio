@@ -95,6 +95,16 @@ describe("mutations de contenu du portfolio", () => {
     expect(db.deleteProject).toHaveBeenCalledWith(2);
   });
 
+  it("accepte l’URL relative d’une image importée et normalise une URL vide à la mise à jour", async () => {
+    const caller = appRouter.createCaller(ctx);
+    const data = { slug: "outil-api", title: "Outil API", shortDescription: "Résumé suffisamment détaillé pour le contrat.", description: "Description suffisamment détaillée pour satisfaire la validation de création.", technologies: ["Python"], projectUrl: "https://example.com", githubUrl: null, coverImageUrl: "/manus-storage/portfolio/7/cover.png", coverImageKey: "portfolio/7/cover.png", isPublished: true, isFeatured: false, displayOrder: 1 };
+    await caller.projects.update({ id: 2, data });
+    expect(db.updateProject).toHaveBeenCalledWith(2, expect.objectContaining({ coverImageUrl: "/manus-storage/portfolio/7/cover.png" }));
+    await caller.projects.update({ id: 2, data: { ...data, coverImageUrl: "" } });
+    expect(db.updateProject).toHaveBeenLastCalledWith(2, expect.objectContaining({ coverImageUrl: null }));
+    await expect(caller.projects.update({ id: 2, data: { ...data, coverImageUrl: "javascript:alert(1)" } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
   it("dépublie et supprime un article existant", async () => {
     vi.mocked(db.listPosts).mockResolvedValueOnce([{ id: 8, isPublished: true, publishedAt: new Date() }] as never);
     const caller = appRouter.createCaller(ctx);

@@ -22,7 +22,24 @@ import { storagePut } from "./storage";
 import { ENV } from "./_core/env";
 
 const stringList = z.array(z.string().trim().min(1).max(80)).max(20);
-const optionalUrl = z.string().url().max(1024).optional().nullable();
+const isAllowedUrl = (value: string) => {
+  if (value === "") return true;
+  if (value.startsWith("/") && !value.startsWith("//")) return true;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+const optionalUrl = z
+  .string()
+  .trim()
+  .max(1024)
+  .refine(isAllowedUrl, "URL invalide : utilisez une adresse https://… ou un chemin interne (/…).")
+  .transform(value => value || null)
+  .optional()
+  .nullable();
 const optionalText = (max: number) => z.string().trim().max(max).optional().nullable();
 export const sanitizeRichText = (value: string) => sanitizeHtml(value, {
   allowedTags: ["p", "br", "strong", "em", "u", "s", "ul", "ol", "li", "h2", "h3", "blockquote", "a", "code", "pre"],
