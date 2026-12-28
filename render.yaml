@@ -20,15 +20,13 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
         sync: false
-      - key: OWNER_OPEN_ID
+      - key: ADMIN_PASSWORD
         sync: false
-      - key: OAUTH_SERVER_URL
-        sync: false
-      - key: VITE_OAUTH_PORTAL_URL
-        sync: false
-      - key: VITE_APP_ID
-        sync: false
+      - key: ADMIN_NAME
+        value: "Lionel Adoukonou"
       - key: RESEND_API_KEY
         sync: false
       - key: BUILT_IN_FORGE_API_URL

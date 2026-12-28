@@ -3,6 +3,16 @@ import { TRPCError } from "@trpc/server";
 import sanitizeHtml from "sanitize-html";
 import { z } from "zod";
 import * as db from "./db";
+import {
+  ADMIN_SESSION_TTL_MS,
+  clearFailedLogins,
+  createAdminSessionToken,
+  isLocalAuthConfigured,
+  isRateLimited,
+  recordFailedLogin,
+  upsertOrBuildAdminUser,
+  verifyAdminCredentials,
+} from "./_core/auth";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { notifyOwner } from "./_core/notification";
 import { adminProcedure, publicProcedure, router } from "./_core/trpc";
@@ -117,13 +127,61 @@ function parseImage(dataUrl: string) {
 export const appRouter = router({
   system: systemRouter,
   auth: router({
-    me: publicProcedure.query(opts => {
-      const user = opts.ctx.user;
-      if (user && ENV.ownerOpenId && user.openId === ENV.ownerOpenId && user.role !== "admin") {
-        return { ...user, role: "admin" as const };
-      }
-      return user;
-    }),
+    status: publicProcedure.query(() => ({
+      configured: isLocalAuthConfigured(),
+    })),
+    me: publicProcedure.query(opts => opts.ctx.user),
+    login: publicProcedure
+      .input(
+        z.object({
+          email: z.string().trim().email("Adresse e-mail invalide.").max(320),
+          password: z.string().min(1, "Mot de passe requis.").max(512),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        if (!isLocalAuthConfigured()) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message:
+              "Authentification admin non configurée. Définissez ADMIN_EMAIL, ADMIN_PASSWORD (ou ADMIN_PASSWORD_HASH) et JWT_SECRET sur le serveur.",
+          });
+        }
+
+        const clientKey = `${ctx.req.ip || "unknown"}:${input.email.toLowerCase()}`;
+        if (isRateLimited(clientKey)) {
+          throw new TRPCError({
+            code: "TOO_MANY_REQUESTS",
+            message:
+              "Trop de tentatives échouées. Veuillez réessayer dans 15 minutes.",
+          });
+        }
+
+        if (!verifyAdminCredentials(input.email, input.password)) {
+          recordFailedLogin(clientKey);
+          throw new TRPCError({
+            code: "UNAUTHORIZED",
+            message: "Identifiants invalides.",
+          });
+        }
+
+        clearFailedLogins(clientKey);
+        const email = ENV.adminEmail.trim().toLowerCase();
+        const name = ENV.adminName.trim() || "Lionel Adoukonou";
+        const user = await upsertOrBuildAdminUser({ email, name });
+        const token = await createAdminSessionToken({
+          openId: user.openId,
+          email,
+          name,
+        });
+
+        const cookieOptions = getSessionCookieOptions(ctx.req);
+        ctx.res.cookie(COOKIE_NAME, token, {
+          ...cookieOptions,
+          maxAge: ADMIN_SESSION_TTL_MS,
+        });
+
+        return { user } as const;
+      }),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });

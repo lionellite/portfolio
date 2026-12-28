@@ -19,10 +19,10 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { isOAuthConfigured, startLogin } from "@/const";
+import { trpc } from "@/lib/trpc";
 import { useIsMobile } from "@/hooks/useMobile";
-import { BookOpenText, ExternalLink, FolderKanban, LayoutDashboard, LogOut, Mail, PanelLeft, UserRound } from "lucide-react";
-import { CSSProperties, useEffect, useRef, useState } from "react";
+import { BookOpenText, ExternalLink, Eye, EyeOff, FolderKanban, LayoutDashboard, Lock, LogOut, Mail, PanelLeft, UserRound } from "lucide-react";
+import { CSSProperties, FormEvent, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from './DashboardLayoutSkeleton';
 import { Button } from "./ui/button";
@@ -60,36 +60,7 @@ export default function DashboardLayout({
   }
 
   if (!user) {
-    const oauthReady = isOAuthConfigured();
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="flex flex-col items-center gap-8 p-8 max-w-md w-full">
-          <div className="flex flex-col items-center gap-6">
-            <h1 className="text-2xl font-semibold tracking-tight text-center">
-              Connexion requise
-            </h1>
-            <p className="text-sm text-muted-foreground text-center max-w-sm">
-              L’administration est réservée au propriétaire de ce portfolio.
-            </p>
-            {!oauthReady ? (
-              <p className="text-xs text-destructive text-center max-w-sm border border-destructive/30 bg-destructive/10 px-4 py-3">
-                Authentification OAuth non configurée dans cet environnement.
-                Définissez <code>VITE_OAUTH_PORTAL_URL</code> et{" "}
-                <code>VITE_APP_ID</code> puis relancez le build.
-              </p>
-            ) : null}
-          </div>
-          <Button
-            onClick={() => startLogin()}
-            disabled={!oauthReady}
-            size="lg"
-            className="w-full shadow-lg hover:shadow-xl transition-all"
-          >
-            Se connecter
-          </Button>
-        </div>
-      </div>
-    );
+    return <AdminLoginScreen />;
   }
 
   if (user.role !== "admin") {
@@ -117,6 +88,150 @@ export default function DashboardLayout({
         {children}
       </DashboardLayoutContent>
     </SidebarProvider>
+  );
+}
+
+function AdminLoginScreen() {
+  const utils = trpc.useUtils();
+  const statusQuery = trpc.auth.status.useQuery(undefined, {
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const loginMutation = trpc.auth.login.useMutation({
+    onSuccess: async data => {
+      setErrorMsg(null);
+      utils.auth.me.setData(undefined, data.user);
+      await utils.auth.me.invalidate();
+    },
+    onError: error => {
+      setErrorMsg(error.message || "Identifiants invalides.");
+    },
+  });
+
+  const isConfigured = statusQuery.data?.configured ?? true;
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    setErrorMsg(null);
+    loginMutation.mutate({ email, password });
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-[#f5f8fb] px-4 py-12">
+      <div className="w-full max-w-md bg-white border border-[#dfe5ec] rounded-lg shadow-[0_12px_30px_rgba(20,32,51,0.08)] p-8">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="w-10 h-10 rounded-md bg-[#0051ba] text-white flex items-center justify-center font-mono text-sm font-bold shrink-0">
+            LA
+          </div>
+          <div>
+            <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#0051ba]">
+              Administration
+            </p>
+            <h1 className="text-xl font-semibold tracking-tight text-[#142033]">
+              Connexion requise
+            </h1>
+          </div>
+        </div>
+
+        <p className="text-sm text-[#687485] mb-6">
+          Connectez-vous avec vos identifiants administrateur pour gérer votre portfolio.
+        </p>
+
+        {!isConfigured ? (
+          <div className="mb-5 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 leading-relaxed">
+            <strong>Configuration manquante :</strong> définissez{" "}
+            <code className="font-mono">ADMIN_EMAIL</code>,{" "}
+            <code className="font-mono">ADMIN_PASSWORD</code> (ou{" "}
+            <code className="font-mono">ADMIN_PASSWORD_HASH</code>) et{" "}
+            <code className="font-mono">JWT_SECRET</code> dans les variables
+            d’environnement du serveur (Render), puis redémarrez le service.
+          </div>
+        ) : null}
+
+        {errorMsg ? (
+          <div
+            role="alert"
+            className="mb-5 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700"
+          >
+            {errorMsg}
+          </div>
+        ) : null}
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="admin-email"
+              className="block font-mono text-[11px] uppercase tracking-[0.08em] text-[#0051ba]"
+            >
+              Adresse e-mail
+            </label>
+            <input
+              id="admin-email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={event => setEmail(event.target.value)}
+              placeholder="vous@exemple.com"
+              className="w-full h-11 rounded-md border border-[#cbd5e1] bg-white px-3 text-sm text-[#142033] outline-none focus:border-[#0051ba] focus:ring-2 focus:ring-[#e9f2ff]"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="admin-password"
+              className="block font-mono text-[11px] uppercase tracking-[0.08em] text-[#0051ba]"
+            >
+              Mot de passe
+            </label>
+            <div className="relative">
+              <input
+                id="admin-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={event => setPassword(event.target.value)}
+                placeholder="••••••••"
+                className="w-full h-11 rounded-md border border-[#cbd5e1] bg-white pl-3 pr-10 text-sm text-[#142033] outline-none focus:border-[#0051ba] focus:ring-2 focus:ring-[#e9f2ff]"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(value => !value)}
+                aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#687485] hover:text-[#0051ba]"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+
+          <Button
+            type="submit"
+            size="lg"
+            disabled={loginMutation.isPending || !isConfigured}
+            className="w-full h-11 bg-[#0051ba] hover:bg-[#003f91] text-white font-mono text-xs uppercase tracking-[0.06em]"
+          >
+            <Lock className="mr-2 h-4 w-4" />
+            {loginMutation.isPending ? "Connexion…" : "Se connecter"}
+          </Button>
+        </form>
+
+        <div className="mt-6 pt-4 border-t border-[#dfe5ec] text-center">
+          <a
+            href="/"
+            className="font-mono text-xs text-[#687485] hover:text-[#0051ba] transition-colors"
+          >
+            ← Retour au portfolio
+          </a>
+        </div>
+      </div>
+    </div>
   );
 }
 

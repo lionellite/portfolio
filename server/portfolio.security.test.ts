@@ -26,12 +26,10 @@ describe("administration du portfolio", () => {
     await expect(caller.projects.listAll()).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
-  it("reconnaît le propriétaire OAuth comme administrateur", async () => {
-    const ownerOpenId = process.env.OWNER_OPEN_ID;
-    if (!ownerOpenId) return;
-    const context = createContext("user");
-    const caller = appRouter.createCaller({ ...context, user: { ...context.user, openId: ownerOpenId } });
-    await expect(caller.auth.me()).resolves.toMatchObject({ openId: ownerOpenId, role: "admin" });
+  it("refuse les routes admin à un utilisateur non-admin", async () => {
+    const caller = appRouter.createCaller(createContext("user"));
+    await expect(caller.blog.listAll()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller.contact.list()).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 
   it("valide le format d’un message de contact avant toute écriture", async () => {
