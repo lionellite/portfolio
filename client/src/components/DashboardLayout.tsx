@@ -310,8 +310,8 @@ function DashboardLayoutContent({
                 <div className="flex items-center gap-2 min-w-0 admin-sidebar__brand-copy">
                   <span className="admin-sidebar__brand-mark">LA</span>
                   <div>
-                    <strong>CONTROL // 01</strong>
-                    <small><i /> LINK_STABLE</small>
+                    <strong>Portfolio Admin</strong>
+                    <small><i /> En ligne</small>
                   </div>
                 </div>
               ) : null}
@@ -345,8 +345,8 @@ function DashboardLayoutContent({
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button className="flex items-center gap-3 rounded-lg px-1 py-1 hover:bg-accent/50 transition-colors w-full text-left group-data-[collapsible=icon]:justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  <Avatar className="h-9 w-9 border shrink-0">
-                    <AvatarFallback className="text-xs font-medium">
+                  <Avatar className="h-9 w-9 border border-[#bfdbfe] shrink-0">
+                    <AvatarFallback className="bg-[#e9f2ff] text-[#0051ba] text-xs font-semibold">
                       {user?.name?.charAt(0).toUpperCase()}
                     </AvatarFallback>
                   </Avatar>
@@ -355,7 +355,7 @@ function DashboardLayoutContent({
                       {user?.name || "-"}
                     </p>
                     <p className="text-xs text-muted-foreground truncate mt-1.5">
-                      OWNER_NODE / {user?.email || "-"}
+                      {user?.email || "Administrateur"}
                     </p>
                   </div>
                 </button>
@@ -393,7 +393,7 @@ function DashboardLayoutContent({
               <SidebarTrigger className="h-9 w-9 rounded-lg bg-background" />
               <div className="flex items-center gap-3">
                 <div className="flex flex-col gap-1">
-                  <span className="tracking-tight text-foreground admin-mobile-title">CONTROL / {activeMenuItem?.label ?? "Menu"}</span>
+                  <span className="tracking-tight text-foreground admin-mobile-title">{activeMenuItem?.label ?? "Administration"}</span>
                 </div>
               </div>
             </div>
