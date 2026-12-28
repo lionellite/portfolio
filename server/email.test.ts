@@ -1,10 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ENV } from "./_core/env";
 import { sendContactEmail } from "./email";
 
 describe("sendContactEmail", () => {
-  afterEach(() => vi.restoreAllMocks());
+  const originalKey = ENV.resendApiKey;
+
+  afterEach(() => {
+    ENV.resendApiKey = originalKey;
+    vi.restoreAllMocks();
+  });
 
   it("envoie une notification structurée et sûre à Resend", async () => {
+    ENV.resendApiKey = "re_test_key";
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ id: "email_1" }), { status: 200 }));
 
     const sent = await sendContactEmail({

@@ -19,7 +19,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { startLogin } from "@/const";
+import { isOAuthConfigured, startLogin } from "@/const";
 import { useIsMobile } from "@/hooks/useMobile";
 import { BookOpenText, ExternalLink, FolderKanban, LayoutDashboard, LogOut, Mail, PanelLeft, UserRound } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
@@ -60,6 +60,7 @@ export default function DashboardLayout({
   }
 
   if (!user) {
+    const oauthReady = isOAuthConfigured();
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="flex flex-col items-center gap-8 p-8 max-w-md w-full">
@@ -70,9 +71,17 @@ export default function DashboardLayout({
             <p className="text-sm text-muted-foreground text-center max-w-sm">
               L’administration est réservée au propriétaire de ce portfolio.
             </p>
+            {!oauthReady ? (
+              <p className="text-xs text-destructive text-center max-w-sm border border-destructive/30 bg-destructive/10 px-4 py-3">
+                Authentification OAuth non configurée dans cet environnement.
+                Définissez <code>VITE_OAUTH_PORTAL_URL</code> et{" "}
+                <code>VITE_APP_ID</code> puis relancez le build.
+              </p>
+            ) : null}
           </div>
           <Button
             onClick={() => startLogin()}
+            disabled={!oauthReady}
             size="lg"
             className="w-full shadow-lg hover:shadow-xl transition-all"
           >
